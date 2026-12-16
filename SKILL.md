@@ -10,6 +10,8 @@ license: Apache-2.0
 
 ## 读取文章
 
+用户发来微信文章链接并要求阅读或解读时，优先执行本技能自带脚本。通用网页工具返回空白、curl 遇到验证页或浏览器工具不可用，只说明该次读取路径失败；尚未执行本脚本时，不据此判断技能失效或直接要求用户提供正文。
+
 把下列 `<技能目录>` 替换为实际安装目录，URL 用引号包裹，避免查询参数被 shell 拆分。
 
 ```bash
@@ -17,6 +19,8 @@ python "<技能目录>/scripts/fetch_wechat_article.py" "https://mp.weixin.qq.co
 ```
 
 默认完整流程：HTTP 读取为 JSON → 核对正文与结尾 → 识别文章类型 → 摘要、评价和五维评分 → 在用户工作区记录点评并检查进化触发。抓取命令默认输出 Markdown，点评流程使用 `--format json` 取得正文、元信息和哈希。
+
+JSON 同时含有 text 和 markdown。长文先保存在技能包外的任务工作区，阅读元信息、diagnostics 和其中一份正文，避免两份全文同时进入上下文导致输出截断。PowerShell 读取中文文件时显式指定 `Get-Content -Encoding UTF8`。
 
 **先读 [references/scoring.md](references/scoring.md)**，按恢复的旧版 wechat 2.8.0 标准评分：信息密度、论证质量、原创性、可信度、实用价值，各 0–5，等权满分 25。每维给依据；有数值比较时按评分指南复核分母、百分比和样本口径。未核验的外链/代码/原创性不宣称已证实。不将字数或抓取成功率转换成质量分。
 
@@ -35,6 +39,8 @@ python "<技能目录>/scripts/fetch_wechat_article.py" "URL" --format json --ou
 用户未指定归档位置时先用标准输出，不把文章写进技能目录。指定文件已存在会返回错误，改用新文件名；不得覆盖历史。先提取成功才创建输出文件。Markdown 包含可解析的 YAML 元信息；`published_at` 是页面给出的发布时间，缺失时为 null；`fetched_at` 是 UTC 读取时间，两者不可混用。作者和公众号分别记录。
 
 ## HTTP 无法读取时
+
+按脚本的实际错误分支处理：缺依赖先核对已有 Python 环境；传输失败与微信 `verification_required` 分开报告。若用户要求重试，可再做一次有界 HTTP 实测；相同验证页持续出现则停止重复请求。浏览器不可用属于工具能力限制，不等于文章已删除，也不证明本地 HTTP 脚本不能读取。状态码与正文/尾部检查通过后才报告读取成功；单次成功不保证后续可访问，也不能据此归因于某个请求头。
 
 需要浏览器渲染时，使用可选模式；先在选定环境中安装 `requirements-browser.txt`，再执行 `python -m playwright install chromium`。默认不自动安装浏览器或切换抓取策略。
 
