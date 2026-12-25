@@ -61,6 +61,10 @@ python scripts/review_workspace.py --workspace "用户点评工作区" reflect -
 
 详见 [进化指南](references/evolution.md)。未配置云端任务时，调用 status 检查满 7 天是否到期。普通阅读不调用模型 API；定时进化另用专用密钥，不注册本机后台任务、不上传私人记录。Gate 校验结构和数值，语义评价仍需审阅。
 
+## 手动发布本地修改与评分进化
+
+技能文档和脚本可以单独提 PR。本地 `apply` 只更新点评工作区，不会自动发布评分规则。如何选择文件、核对已接受的规则、验证并提交 PR，见[手动发布指南](README-publish.md)。
+
 ## GitHub 每周进化 PR
 
 提供每周日北京时间 10:00 和手动触发工作流。配置 `EVOLUTION_OPENAI_API_KEY`、`EVOLUTION_MODEL` 和人工脱敏的 `EVOLUTION_FEEDBACK_JSON` 后，生成补充规则，分别评测基线与候选，通过 Gate 和测试才创建 PR。仅更新公共校准说明与合成报告，不自动合并、不修改技能代码。发布前独立复算每例误差、通过/失败、改善率和退步；运行摘要单独记录实际请求 token 与耗时，成本不参与正确性门槛。
