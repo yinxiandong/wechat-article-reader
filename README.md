@@ -56,6 +56,8 @@ python scripts/review_workspace.py --workspace "用户点评工作区" show --re
 
 分段默认最多 5000 字符，`--chunk-size` 可设 256–12000；同一轮保持设置一致。默认读 text，查看代码和表格时加 `--field markdown`。工具只返回指定分段，不记录“是否读完”。`draft` 返回当前规则说明和已有点评 ID，分数及覆盖范围留空；填写完成后才能 record。原有 init / sync-profile / 手工 review.json 流程继续可用。
 
+技术文章还可结合当前项目文档、技能和开发测试证据，分析哪些方法已经具备、哪里值得改、怎样验证。比如“结合这篇文章，看看我本地 skills 的开发和测试能怎么优化”。结果保存在点评的可借鉴部分；没有本地证据时明确列为待核实，不把文章建议当成已发现的缺陷。详见[本地应用分析](references/local-application.md)。
+
 ## 评分进化
 
 旧版“每 5 篇 / 周期 / 手动 → Reflect → Bounded Edit → Gate”已整合，补上原来缺失的计数状态与回归种子。固定原五维评分锚点，仅追加有案例依据的校准说明；门槛为改善案例比例 **>50% 且零退步**，候选还需通过全部七类种子的预期范围和必要观察点。失败保留原 profile，历史评分不覆盖。
@@ -107,6 +109,7 @@ wechat-article-reader/
 ├── scripts/model_client.py
 ├── scripts/check_publication.py
 ├── references/scoring.md
+├── references/local-application.md
 ├── references/evolution.md
 ├── references/github-evolution.md
 ├── references/implementation.md
