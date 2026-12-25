@@ -41,14 +41,20 @@ python scripts/fetch_wechat_article.py "URL" --mode browser --output article.md
 
 ```bash
 python scripts/fetch_wechat_article.py "URL" --format json --output article.json
-python scripts/review_workspace.py --workspace "用户点评工作区" init
-# 助手读完整正文和评分指南，生成 review.json；格式见评分指南
-python scripts/review_workspace.py --workspace "用户点评工作区" record --article article.json --review review.json
+# 自动初始化/同步规则并生成空白草稿，不增加点评计数
+python scripts/review_workspace.py --workspace "用户点评工作区" draft --article article.json --output "用户点评工作区/article.review.json"
+# 元信息不包含整篇正文；按 total_parts 依次读取所有分段
+python scripts/article_context.py --article article.json
+python scripts/article_context.py --article article.json --part 1
+# 助手阅读评分指南和全文，填写草稿的类型、覆盖范围、评价、分数和证据
+python scripts/review_workspace.py --workspace "用户点评工作区" record --article article.json --review "用户点评工作区/article.review.json"
 python scripts/review_workspace.py --workspace "用户点评工作区" status
 python scripts/review_workspace.py --workspace "用户点评工作区" show --review-id "返回的ID"
 ```
 
 点评工作区必须位于技能包外。评分绑定文章及 profile 哈希，每维需正文短摘录；同一篇/同一规则的重复记录不重复计数。部分内容明确标“暂评”；未核验的事实、代码和原创性均说明范围。
+
+分段默认最多 5000 字符，`--chunk-size` 可设 256–12000；同一轮保持设置一致。默认读 text，查看代码和表格时加 `--field markdown`。工具只返回指定分段，不记录“是否读完”。`draft` 返回当前规则说明和已有点评 ID，分数及覆盖范围留空；填写完成后才能 record。原有 init / sync-profile / 手工 review.json 流程继续可用。
 
 ## 评分进化
 
@@ -87,6 +93,7 @@ python scripts/review_workspace.py --workspace "用户点评工作区" reflect -
 wechat-article-reader/
 ├── SKILL.md
 ├── scripts/fetch_wechat_article.py
+├── scripts/article_context.py
 ├── requirements.txt
 ├── requirements-browser.txt
 ├── requirements-dev.txt
@@ -104,6 +111,7 @@ wechat-article-reader/
 ├── references/github-evolution.md
 ├── references/implementation.md
 ├── tests/test_reader.py
+├── tests/test_article_workflow.py
 ├── tests/test_reviews.py
 ├── tests/test_cloud.py
 ├── tests/test_verification.py

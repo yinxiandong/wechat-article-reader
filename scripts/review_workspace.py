@@ -133,6 +133,30 @@ def status(state):
             'open_reflections': [x['id'] for x in state['reflections'] if x['status'] == 'open']}
 
 
+def review_draft(state, article, article_type=''):
+    """Bind an unscored draft to actual text and the workspace's current profile."""
+    if not isinstance(article, dict):
+        raise ValueError('article must be a JSON object')
+    text = required_text(article.get('text'), 'article.text')
+    required_text(article.get('title'), 'article.title')
+    if article_type and article_type not in state['rubric']['article_types']:
+        raise ValueError('unknown article_type')
+    text_sha = hashlib.sha256(text.encode('utf-8')).hexdigest()
+    diagnostics = article.get('diagnostics') or {}
+    if not isinstance(diagnostics, dict) or diagnostics.get('text_sha256') not in (None, text_sha):
+        raise ValueError('article text differs from its recorded hash; check the archive')
+    dimensions = [item['id'] for item in state['rubric']['dimensions']]
+    return {
+        'article_type': article_type, 'coverage': '',
+        'profile_sha256': digest(state['profiles'][-1]),
+        'article_text_sha256': text_sha,
+        **{key: '' for key in ('summary', 'evaluation', 'takeaways', 'verdict', 'verification_limits')},
+        'scores': {key: None for key in dimensions},
+        'reasons': {key: '' for key in dimensions},
+        'evidence': {key: [] for key in dimensions},
+    }
+
+
 def record(state, article, review):
     if not isinstance(article, dict) or not isinstance(review, dict):
         raise ValueError('article and review must be JSON objects')
@@ -314,6 +338,10 @@ def main(argv=None):
     sub.add_parser('init')
     sub.add_parser('status')
     sub.add_parser('sync-profile')
+    draft = sub.add_parser('draft', help='Initialize/sync profiles and create an unscored review draft')
+    draft.add_argument('--article', type=Path, required=True)
+    draft.add_argument('--article-type', default='', help='Optional known article type; otherwise leave blank')
+    draft.add_argument('--output', type=Path, required=True, help='New UTF-8 review JSON outside the skill package')
     record_cmd = sub.add_parser('record')
     record_cmd.add_argument('--article', type=Path, required=True)
     record_cmd.add_argument('--review', type=Path, required=True)
@@ -337,7 +365,13 @@ def main(argv=None):
         command_parser.add_argument('--proposal', type=Path, required=True)
     args = parser.parse_args(argv)
     try:
-        with transaction(args.workspace, initialize=args.command == 'init') as (state, workspace):
+        draft_status = None
+        if args.command == 'draft':
+            if args.output.exists() or args.output.is_symlink():
+                raise ValueError('output already exists; choose a new path')
+            if ROOT in args.output.resolve().parents:
+                raise ValueError('review output must be outside the skill package')
+        with transaction(args.workspace, initialize=args.command in ('init', 'draft')) as (state, workspace):
             if args.command == 'init':
                 if not (workspace / 'review-state.json').exists():
                     sync_profiles(state, published_profiles(state['rubric']))
@@ -351,6 +385,15 @@ def main(argv=None):
                     result = status(state)
                 elif args.command == 'sync-profile':
                     result = sync_profiles(state, published_profiles(state['rubric']))
+                elif args.command == 'draft':
+                    sync_profiles(state, published_profiles(state['rubric']))
+                    article = load(args.article)
+                    result = review_draft(state, article, args.article_type)
+                    identifier = digest({'text': result['article_text_sha256'],
+                                         'source': article.get('source'),
+                                         'profile': result['profile_sha256']})[:24]
+                    draft_status = {**status(state), 'already_recorded_review_id':
+                                    next((x['id'] for x in state['reviews'] if x['id'] == identifier), None)}
                 elif args.command == 'record':
                     result = record(state, load(args.article), load(args.review))
                 elif args.command == 'show':
@@ -386,7 +429,8 @@ def main(argv=None):
         if output:
             with output.open('x', encoding='utf-8', newline='\n') as handle:
                 handle.write(rendered + '\n')
-            print(json.dumps({'output': str(output.resolve())}, ensure_ascii=False))
+            print(json.dumps({'output': str(output.resolve()),
+                              **({'status': draft_status} if draft_status is not None else {})}, ensure_ascii=False))
         else:
             print(rendered)
         return 1 if args.command == 'gate' and not result['passed'] else 0
