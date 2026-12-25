@@ -15,12 +15,24 @@ license: Apache-2.0
 把下列 `<技能目录>` 替换为实际安装目录，URL 用引号包裹，避免查询参数被 shell 拆分。
 
 ```bash
-python "<技能目录>/scripts/fetch_wechat_article.py" "https://mp.weixin.qq.com/s/ARTICLE_ID"
+python "<技能目录>/scripts/fetch_wechat_article.py" "https://mp.weixin.qq.com/s/ARTICLE_ID" --format json --output "<已有任务工作区>/article.json"
 ```
 
 默认完整流程：HTTP 读取为 JSON → 核对正文与结尾 → 识别文章类型 → 摘要、评价和五维评分 → 在用户工作区记录点评并检查进化触发。抓取命令默认输出 Markdown，点评流程使用 `--format json` 取得正文、元信息和哈希。
 
-JSON 同时含有 text 和 markdown。长文先保存在技能包外的任务工作区，阅读元信息、diagnostics 和其中一份正文，避免两份全文同时进入上下文导致输出截断。PowerShell 读取中文文件时显式指定 `Get-Content -Encoding UTF8`。
+### 准备点评和分段阅读
+
+归档 JSON 后，用以下命令查看元信息、准备草稿并阅读正文。`draft` 自动初始化工作区或同步公开规则，返回当前 guidance 和已有点评 ID；分数和阅读范围留空。先读评分指南并应用 guidance，再填写草稿。
+
+```bash
+python "<技能目录>/scripts/article_context.py" --article "<任务工作区>/article.json"
+python "<技能目录>/scripts/review_workspace.py" --workspace "<任务工作区>/wechat-reviews" draft --article "<任务工作区>/article.json" --output "<任务工作区>/wechat-reviews/article.review.json"
+python "<技能目录>/scripts/article_context.py" --article "<任务工作区>/article.json" --part 1
+```
+
+不传 `--part` 时只输出元信息与结尾短片段；按 `total_parts` 依次读取全部段落。每段默认最多 5000 字符，`--chunk-size` 可设 256–12000，同一轮保持一致。用 `--field markdown` 查看代码、表格或图片链接。脚本不追踪阅读完成情况，读到最后一段不能代替阅读前文。默认只读 text，避免两份全文同时进入上下文；工具若截断输出，减小分段后补读。手工读取中文文件时指定 UTF-8。
+
+填写草稿后用 `record` 记录，再用 `show` 导出点评，见[评分指南](references/scoring.md#保存点评)。若 `already_recorded_review_id` 有值，优先 `show` 回顾已有点评；更正走 `feedback`，不覆盖历史。生成草稿和分段读取均不增加计数。
 
 **先读 [references/scoring.md](references/scoring.md)**，按恢复的旧版 wechat 2.8.0 标准评分：信息密度、论证质量、原创性、可信度、实用价值，各 0–5，等权满分 25。每维给依据；有数值比较时按评分指南复核分母、百分比和样本口径。未核验的外链/代码/原创性不宣称已证实。不将字数或抓取成功率转换成质量分。
 
@@ -36,7 +48,7 @@ python "<技能目录>/scripts/fetch_wechat_article.py" "URL" --format text
 python "<技能目录>/scripts/fetch_wechat_article.py" "URL" --format json --output "<已有工作区>/article.json"
 ```
 
-用户未指定归档位置时先用标准输出，不把文章写进技能目录。指定文件已存在会返回错误，改用新文件名；不得覆盖历史。先提取成功才创建输出文件。Markdown 包含可解析的 YAML 元信息；`published_at` 是页面给出的发布时间，缺失时为 null；`fetched_at` 是 UTC 读取时间，两者不可混用。作者和公众号分别记录。
+仅提取原文时可用标准输出；默认点评流程将 JSON 放在任务工作区，不把文章写进技能目录。指定文件已存在会返回错误，改用新文件名；不得覆盖历史。先提取成功才创建输出文件。Markdown 包含可解析的 YAML 元信息；`published_at` 是页面给出的发布时间，缺失时为 null；`fetched_at` 是 UTC 读取时间，两者不可混用。作者和公众号分别记录。
 
 ## HTTP 无法读取时
 
@@ -58,7 +70,7 @@ python "<技能目录>/scripts/fetch_wechat_article.py" --html "<本地文章.ht
 
 ## 点评记录及评分进化
 
-使用用户指定的点评工作区；未指定时，在当前任务工作区下创建 `wechat-reviews`，说明实际位置，并确保位于技能包之外。先 `review_workspace.py --workspace "工作区" init`；更新技能后，已有工作区执行 `sync-profile` 追加已发布规则，再构建 review.json 并 record。同步遇到分叉或未结束复盘时核对迁移，不覆盖历史。默认在当前对话给出评价，原文和点评文件保存在工作区，不发送到其他聊天或账号。
+使用用户指定的点评工作区；未指定时，在当前任务工作区下创建 `wechat-reviews`，说明实际位置，并确保位于技能包之外。`draft` 已包含初始化及规则同步，也保留独立 `init` / `sync-profile` 入口。同步遇到分叉或未结束复盘时核对迁移，不覆盖历史。默认在当前对话给出评价，原文和点评文件保存在工作区，不发送到其他聊天或账号。
 
 record 返回 reflect_due=true 时，按 [references/evolution.md](references/evolution.md) 执行 Reflect → Bounded Edit → Gate。用户主动要求“进化/优化评分”时也读取该文档。每 5 篇、每 7 天检查、手动三种触发保留；仓库提供每周日北京时间 10:00 的 GitHub 定时进化工作流，需配置专用模型密钥和人工脱敏反馈；配置、PR 发布和本机同步见 [references/github-evolution.md](references/github-evolution.md)。
 
